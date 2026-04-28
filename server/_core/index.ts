@@ -8,7 +8,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { adminLoginHandler, checkAdminSession } from "../admin";
+import { adminLoginHandler, checkAdminSession, getActivationsHandler, assignRoleHandler } from "../admin";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -40,6 +40,8 @@ async function startServer() {
   
   // Admin routes
   app.post("/api/admin/login", adminLoginHandler);
+  app.get("/api/admin/activations", getActivationsHandler);
+  app.post("/api/admin/assign-role", assignRoleHandler);
   
   // tRPC API
   app.use(
