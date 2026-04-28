@@ -1,5 +1,27 @@
 {
   "version": "7",
   "dialect": "mysql",
-  "entries": []
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1777347301592,
+      "tag": "0000_majestic_chamber",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1777347826237,
+      "tag": "0001_nice_the_initiative",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1777350277192,
+      "tag": "0002_nappy_radioactive_man",
+      "breakpoints": true
+    }
+  ]
 }

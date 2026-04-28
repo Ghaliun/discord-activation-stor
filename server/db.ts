@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, activations, payments } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,131 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+/**
+ * Create a new activation record
+ */
+export async function createActivation(data: {
+  userId: number;
+  discordUsername: string;
+  discordId: string;
+  activationType: "free" | "paid";
+  roleId: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(activations).values({
+    ...data,
+    status: "pending",
+  });
+
+  return result;
+}
+
+/**
+ * Get activation by ID
+ */
+export async function getActivationById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db
+    .select()
+    .from(activations)
+    .where(eq(activations.id, id))
+    .limit(1);
+
+  return result[0];
+}
+
+/**
+ * Get activation by Discord ID
+ */
+export async function getActivationByDiscordId(discordId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db
+    .select()
+    .from(activations)
+    .where(eq(activations.discordId, discordId))
+    .limit(1);
+
+  return result[0];
+}
+
+/**
+ * Update activation status
+ */
+export async function updateActivationStatus(
+  id: number,
+  status: "pending" | "active" | "failed"
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(activations)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(activations.id, id));
+}
+
+/**
+ * Create a payment record
+ */
+export async function createPayment(data: {
+  activationId: number;
+  stripeSessionId: string;
+  amount: number;
+  currency?: string;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(payments).values({
+    ...data,
+    currency: data.currency || "usd",
+    status: "pending",
+  });
+
+  return result;
+}
+
+/**
+ * Get payment by Stripe session ID
+ */
+export async function getPaymentBySessionId(sessionId: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db
+    .select()
+    .from(payments)
+    .where(eq(payments.stripeSessionId, sessionId))
+    .limit(1);
+
+  return result[0];
+}
+
+/**
+ * Update payment status
+ */
+export async function updatePaymentStatus(
+  id: number,
+  status: "pending" | "completed" | "failed" | "refunded",
+  paymentIntentId?: string
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const updateData: Record<string, unknown> = {
+    status,
+    updatedAt: new Date(),
+  };
+
+  if (paymentIntentId) {
+    updateData.stripePaymentIntentId = paymentIntentId;
+  }
+
+  await db.update(payments).set(updateData).where(eq(payments.id, id));
+}

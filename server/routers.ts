@@ -2,12 +2,19 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
+import { z } from "zod";
+import {
+  createActivation,
+  updateActivationStatus,
+  getActivationByDiscordId,
+} from "./db";
+import { assignRoleToUser } from "./discord";
+import { ACTIVATION_PRODUCTS } from "./products";
 
 export const appRouter = router({
-    // if you need to use socket.io, read and register route in server/_core/index.ts, all api should start with '/api/' so that the gateway can route correctly
   system: systemRouter,
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -17,12 +24,137 @@ export const appRouter = router({
     }),
   }),
 
-  // TODO: add feature routers here, e.g.
-  // todo: router({
-  //   list: protectedProcedure.query(({ ctx }) =>
-  //     db.getUserTodos(ctx.user.id)
-  //   ),
-  // }),
+  activation: router({
+    /**
+     * Free activation - creates a pending activation record
+     */
+    activateFree: publicProcedure
+      .input(
+        z.object({
+          discordUsername: z.string().min(1),
+          discordId: z.string().min(1),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // Check if already activated
+          const existing = await getActivationByDiscordId(input.discordId);
+          if (existing && existing.status === "active") {
+            return {
+              success: false,
+              message: "هذا الحساب مفعل بالفعل",
+            };
+          }
+
+          // Create activation record
+          const result = await createActivation({
+            userId: ctx.user?.id || 1,
+            discordUsername: input.discordUsername,
+            discordId: input.discordId,
+            activationType: "free",
+            roleId: ACTIVATION_PRODUCTS.FREE.roleId,
+          });
+
+          const activationId = (result as any).insertId || 1;
+
+          // Try to assign role in Discord
+          const roleAssigned = await assignRoleToUser(
+            input.discordId,
+            ACTIVATION_PRODUCTS.FREE.roleId
+          );
+
+          // Update status
+          if (roleAssigned) {
+            await updateActivationStatus(activationId, "active");
+          } else {
+            await updateActivationStatus(activationId, "failed");
+          }
+
+          return {
+            success: roleAssigned,
+            activationId,
+            message: roleAssigned
+              ? "تم التفعيل بنجاح! تم إضافة رتبة Visitor"
+              : "حدث خطأ في إسناد الرتبة. يرجى المحاولة لاحقاً",
+          };
+        } catch (error) {
+          console.error("[Activation] Error in activateFree:", error);
+          return {
+            success: false,
+            message: "حدث خطأ أثناء التفعيل",
+          };
+        }
+      }),
+
+    /**
+     * Request instant interview activation (opens a ticket)
+     */
+    requestInstantInterview: publicProcedure
+      .input(
+        z.object({
+          discordUsername: z.string().min(1),
+          discordId: z.string().min(1),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // Check if already has instant activation
+          const existing = await getActivationByDiscordId(input.discordId);
+          if (existing && existing.activationType === "paid") {
+            return {
+              success: false,
+              message: "لديك طلب مقابلة فورية بالفعل",
+            };
+          }
+
+          // Create activation record with pending status
+          const result = await createActivation({
+            userId: ctx.user?.id || 1,
+            discordUsername: input.discordUsername,
+            discordId: input.discordId,
+            activationType: "paid",
+            roleId: ACTIVATION_PRODUCTS.INSTANT.roleId,
+          });
+
+          const activationId = (result as any).insertId || 1;
+
+          return {
+            success: true,
+            activationId,
+            message: `تم إنشاء طلب المقابلة الفورية بنجاح! رقم الطلب: ${activationId}`,
+            ticketInstructions:
+              "افتح تكيت في قناة #support وأخبرنا برقم الطلب هذا",
+          };
+        } catch (error) {
+          console.error("[Activation] Error in requestInstantInterview:", error);
+          return {
+            success: false,
+            message: "حدث خطأ أثناء إنشاء الطلب",
+          };
+        }
+      }),
+
+    /**
+     * Get activation status by Discord ID
+     */
+    getStatus: publicProcedure
+      .input(z.object({ discordId: z.string() }))
+      .query(async ({ input }) => {
+        try {
+          const activation = await getActivationByDiscordId(input.discordId);
+          return {
+            activated: activation?.status === "active",
+            activation,
+          };
+        } catch (error) {
+          console.error("[Activation] Error in getStatus:", error);
+          return {
+            activated: false,
+            activation: null,
+          };
+        }
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
