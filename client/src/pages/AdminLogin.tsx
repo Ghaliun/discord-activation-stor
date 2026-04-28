@@ -6,11 +6,18 @@ import { toast } from "sonner";
 
 export default function AdminLogin() {
   const [, setLocation] = useLocation();
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!username || !password) {
+      toast.error("الرجاء ملء جميع الحقول");
+      return;
+    }
+
     setIsLoading(true);
 
     try {
@@ -18,14 +25,16 @@ export default function AdminLogin() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ password }),
+        body: JSON.stringify({ username, password }),
       });
 
       if (response.ok) {
+        const data = await response.json();
         toast.success("تم تسجيل الدخول");
         setLocation("/admin/dashboard");
       } else {
-        toast.error("كلمة المرور غير صحيحة");
+        const data = await response.json();
+        toast.error(data.message || "اسم المستخدم أو كلمة المرور غير صحيحة");
       }
     } catch (error) {
       toast.error("حدث خطأ في الاتصال");
@@ -51,6 +60,19 @@ export default function AdminLogin() {
           <h2 className="text-2xl font-bold text-white mb-6 text-center">تسجيل الدخول</h2>
 
           <div className="space-y-4">
+            <div>
+              <label className="block text-gray-300 text-sm font-medium mb-2">اسم المستخدم</label>
+              <Input
+                type="text"
+                placeholder="أدخل اسم المستخدم"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="bg-gray-900 border-orange-500/30 text-white placeholder:text-gray-500"
+                disabled={isLoading}
+              />
+              <p className="text-gray-500 text-xs mt-1">المدير: admin</p>
+            </div>
+
             <div>
               <label className="block text-gray-300 text-sm font-medium mb-2">كلمة المرور</label>
               <Input

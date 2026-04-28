@@ -10,7 +10,7 @@ import { registerStorageProxy } from "./storageProxy";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
-import { adminLoginHandler, checkAdminSession, getActivationsHandler, assignRoleHandler } from "../admin";
+import { adminLoginHandler, checkAdminSession, checkAdminRole, getActivationsHandler, assignRoleHandler } from "../admin";
 import { getSettingsHandler, updatePasswordHandler, addStaffHandler, getStaffHandler, deleteStaffHandler } from "../settings";
 
 function isPortAvailable(port: number): Promise<boolean> {
@@ -60,12 +60,12 @@ async function startServer() {
   app.get("/api/admin/activations", getActivationsHandler);
   app.post("/api/admin/assign-role", assignRoleHandler);
   
-  // Settings routes
-  app.get("/api/admin/settings", getSettingsHandler);
-  app.post("/api/admin/settings/password", updatePasswordHandler);
-  app.post("/api/admin/staff", addStaffHandler);
-  app.get("/api/admin/staff", getStaffHandler);
-  app.delete("/api/admin/staff/:id", deleteStaffHandler);
+  // Settings routes (admin only)
+  app.get("/api/admin/settings", (req, res, next) => checkAdminRole(req, res, next), getSettingsHandler);
+  app.post("/api/admin/settings/password", (req, res, next) => checkAdminRole(req, res, next), updatePasswordHandler);
+  app.post("/api/admin/staff", (req, res, next) => checkAdminRole(req, res, next), addStaffHandler);
+  app.get("/api/admin/staff", (req, res, next) => checkAdminRole(req, res, next), getStaffHandler);
+  app.delete("/api/admin/staff/:id", (req, res, next) => checkAdminRole(req, res, next), deleteStaffHandler);
   
   // tRPC API
   app.use(
