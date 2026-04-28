@@ -116,14 +116,14 @@ export async function assignRoleHandler(req: Request, res: Response) {
     const { activationId, status } = req.body;
     const db = (req as any).db;
 
-    if (!db) {
-      return res.status(500).json({ success: false, message: "قاعدة البيانات غير متاحة" });
+    if (!db || !activationId || !status) {
+      return res.status(400).json({ success: false, message: "بيانات غير صحيحة" });
     }
 
     // Update activation status
     await db.execute(
       "UPDATE activations SET status = ? WHERE id = ?",
-      [status, activationId]
+      [status, parseInt(activationId)]
     );
 
     return res.json({ success: true, message: "تم تحديث الحالة" });
