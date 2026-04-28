@@ -30,10 +30,14 @@ export default function AdminLogin() {
 
       if (response.ok) {
         const data = await response.json();
+        console.log("Login response:", data);
+        console.log("Cookies after login:", document.cookie);
         toast.success("تم تسجيل الدخول");
-        setLocation("/admin/dashboard");
+        // Wait a bit for cookie to be set
+        setTimeout(() => setLocation("/admin/dashboard"), 500);
       } else {
         const data = await response.json();
+        console.error("Login failed:", data);
         toast.error(data.message || "اسم المستخدم أو كلمة المرور غير صحيحة");
       }
     } catch (error) {
