@@ -141,15 +141,15 @@ export async function deleteStaffHandler(req: Request, res: Response) {
   }
 
   try {
-    const { staffId } = req.body;
+    const staffId = req.params.id || req.body?.staffId;
     const db = (req as any).db;
 
-    if (!db) {
-      return res.status(500).json({ success: false, message: "قاعدة البيانات غير متاحة" });
+    if (!db || !staffId) {
+      return res.status(400).json({ success: false, message: "بيانات غير صحيحة" });
     }
 
     // Delete staff member
-    await db.execute("DELETE FROM staff WHERE id = ?", [staffId]);
+    await db.execute("DELETE FROM staff WHERE id = ?", [parseInt(staffId)]);
 
     return res.json({ success: true, message: "تم حذف الموظف بنجاح" });
   } catch (error) {

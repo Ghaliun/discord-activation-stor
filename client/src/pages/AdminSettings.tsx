@@ -127,7 +127,9 @@ export default function AdminSettings() {
     try {
       const response = await fetch(`/api/admin/staff/${staffId}`, {
         method: "DELETE",
+        headers: { "Content-Type": "application/json" },
         credentials: "include",
+        body: JSON.stringify({ staffId }),
       });
 
       if (response.ok) {

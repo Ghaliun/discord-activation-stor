@@ -18,8 +18,23 @@ export default function AdminDashboard() {
   const [activations, setActivations] = useState<Activation[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedActivation, setSelectedActivation] = useState<Activation | null>(null);
+  const [userRole, setUserRole] = useState<string>("user");
 
   useEffect(() => {
+    // Check user role from session
+    const sessionCookie = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("admin_session="));
+    
+    if (sessionCookie) {
+      try {
+        const session = JSON.parse(decodeURIComponent(sessionCookie.split("=")[1]));
+        setUserRole(session.role || "user");
+      } catch (e) {
+        console.error("Failed to parse session");
+      }
+    }
+
     fetchActivations();
   }, []);
 
@@ -46,21 +61,42 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleAssignRole = async (activationId: number) => {
+  const handleApprove = async (activationId: number) => {
     try {
       const response = await fetch("/api/admin/assign-role", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ activationId }),
+        body: JSON.stringify({ activationId, status: "active" }),
       });
 
       if (response.ok) {
-        toast.success("تم إسناد الرتبة بنجاح");
+        toast.success("تم قبول الطلب");
         fetchActivations();
         setSelectedActivation(null);
       } else {
-        toast.error("خطأ في إسناد الرتبة");
+        toast.error("خطأ في قبول الطلب");
+      }
+    } catch (error) {
+      toast.error("خطأ في الاتصال");
+    }
+  };
+
+  const handleReject = async (activationId: number) => {
+    try {
+      const response = await fetch("/api/admin/assign-role", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ activationId, status: "failed" }),
+      });
+
+      if (response.ok) {
+        toast.success("تم رفض الطلب");
+        fetchActivations();
+        setSelectedActivation(null);
+      } else {
+        toast.error("خطأ في رفض الطلب");
       }
     } catch (error) {
       toast.error("خطأ في الاتصال");
@@ -83,14 +119,16 @@ export default function AdminDashboard() {
             <p className="text-orange-500 text-sm">إدارة الطلبات والتفعيلات</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/admin/settings">
-              <Button
-                variant="outline"
-                className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
-              >
-                الإعدادات
-              </Button>
-            </Link>
+            {userRole === "admin" && (
+              <Link href="/admin/settings">
+                <Button
+                  variant="outline"
+                  className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+                >
+                  الإعدادات
+                </Button>
+              </Link>
+            )}
             <Button
               onClick={handleLogout}
               variant="outline"
@@ -106,16 +144,12 @@ export default function AdminDashboard() {
         {/* Main Content */}
         <div className="lg:col-span-2">
           <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
-            <h2 className="text-2xl font-bold text-white mb-4">الطلبات</h2>
+            <h2 className="text-2xl font-bold text-white mb-6">الطلبات</h2>
 
             {isLoading ? (
-              <div className="text-center py-8">
-                <p className="text-gray-400">جاري التحميل...</p>
-              </div>
+              <p className="text-gray-400 text-center py-8">جاري التحميل...</p>
             ) : activations.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-gray-400">لا توجد طلبات</p>
-              </div>
+              <p className="text-gray-400 text-center py-8">لا توجد طلبات</p>
             ) : (
               <div className="space-y-3 max-h-96 overflow-y-auto">
                 {activations.map((activation) => (
@@ -125,29 +159,32 @@ export default function AdminDashboard() {
                     className={`p-4 rounded-lg border cursor-pointer transition ${
                       selectedActivation?.id === activation.id
                         ? "border-orange-500 bg-orange-500/10"
-                        : "border-orange-500/30 bg-gray-900/50 hover:bg-gray-900"
+                        : "border-orange-500/30 bg-gray-900/50 hover:border-orange-500/60"
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-white font-bold">{activation.discordUsername}</p>
-                        <p className="text-gray-400 text-sm">{activation.discordId}</p>
+                        <p className="text-gray-400 text-sm">ID: {activation.discordId}</p>
+                        <p className="text-gray-500 text-xs mt-1">
+                          {activation.activationType === "free" ? "تفعيل مجاني" : "مقابلة فورية"}
+                        </p>
                       </div>
                       <div className="text-right">
                         <span
-                          className={`inline-block px-3 py-1 rounded text-sm font-bold ${
-                            activation.status === "active"
-                              ? "bg-green-500/20 text-green-400"
-                              : activation.status === "pending"
+                          className={`inline-block px-3 py-1 rounded text-xs font-bold ${
+                            activation.status === "pending"
                               ? "bg-yellow-500/20 text-yellow-400"
+                              : activation.status === "active"
+                              ? "bg-green-500/20 text-green-400"
                               : "bg-red-500/20 text-red-400"
                           }`}
                         >
-                          {activation.status === "active"
-                            ? "تم"
-                            : activation.status === "pending"
+                          {activation.status === "pending"
                             ? "قيد الانتظار"
-                            : "فشل"}
+                            : activation.status === "active"
+                            ? "تم"
+                            : "مرفوض"}
                         </span>
                       </div>
                     </div>
@@ -158,13 +195,13 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Details Panel */}
-        <div className="lg:col-span-1">
+        {/* Sidebar */}
+        <div>
           {selectedActivation ? (
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
+            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur sticky top-4">
               <h3 className="text-xl font-bold text-white mb-4">تفاصيل الطلب</h3>
 
-              <div className="space-y-4">
+              <div className="space-y-4 mb-6">
                 <div>
                   <p className="text-gray-400 text-sm">اسم المستخدم</p>
                   <p className="text-white font-bold">{selectedActivation.discordUsername}</p>
@@ -178,26 +215,7 @@ export default function AdminDashboard() {
                 <div>
                   <p className="text-gray-400 text-sm">نوع التفعيل</p>
                   <p className="text-white font-bold">
-                    {selectedActivation.activationType === "free" ? "مجاني" : "مقابلة فورية"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-400 text-sm">الحالة</p>
-                  <p
-                    className={`font-bold ${
-                      selectedActivation.status === "active"
-                        ? "text-green-400"
-                        : selectedActivation.status === "pending"
-                        ? "text-yellow-400"
-                        : "text-red-400"
-                    }`}
-                  >
-                    {selectedActivation.status === "active"
-                      ? "تم"
-                      : selectedActivation.status === "pending"
-                      ? "قيد الانتظار"
-                      : "فشل"}
+                    {selectedActivation.activationType === "free" ? "تفعيل مجاني" : "مقابلة فورية"}
                   </p>
                 </div>
 
@@ -207,20 +225,38 @@ export default function AdminDashboard() {
                     {new Date(selectedActivation.createdAt).toLocaleDateString("ar-SA")}
                   </p>
                 </div>
-
-                {selectedActivation.status === "pending" && (
-                  <Button
-                    onClick={() => handleAssignRole(selectedActivation.id)}
-                    className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold mt-4"
-                  >
-                    إسناد الرتبة
-                  </Button>
-                )}
               </div>
+
+              {selectedActivation.status === "pending" && (
+                <div className="space-y-3">
+                  <Button
+                    onClick={() => handleApprove(selectedActivation.id)}
+                    className="w-full bg-green-500 hover:bg-green-600 text-white font-bold"
+                  >
+                    ✓ قبول الطلب
+                  </Button>
+                  <Button
+                    onClick={() => handleReject(selectedActivation.id)}
+                    className="w-full bg-red-500 hover:bg-red-600 text-white font-bold"
+                  >
+                    ✕ رفض الطلب
+                  </Button>
+                </div>
+              )}
+
+              {selectedActivation.status !== "pending" && (
+                <div className="p-3 rounded-lg bg-gray-900/50 border border-orange-500/30">
+                  <p className="text-gray-400 text-sm text-center">
+                    {selectedActivation.status === "active"
+                      ? "تم قبول هذا الطلب"
+                      : "تم رفض هذا الطلب"}
+                  </p>
+                </div>
+              )}
             </div>
           ) : (
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur text-center">
-              <p className="text-gray-400">اختر طلباً لعرض التفاصيل</p>
+            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur sticky top-4">
+              <p className="text-gray-400 text-center">اختر طلباً لعرض التفاصيل</p>
             </div>
           )}
         </div>
