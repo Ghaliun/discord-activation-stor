@@ -28,11 +28,16 @@ export default function AdminDashboard() {
     
     if (sessionCookie) {
       try {
-        const session = JSON.parse(decodeURIComponent(sessionCookie.split("=")[1]));
+        const cookieValue = sessionCookie.split("=")[1];
+        const decodedValue = decodeURIComponent(cookieValue);
+        const session = JSON.parse(decodedValue);
+        console.log("Session:", session);
         setUserRole(session.role || "user");
       } catch (e) {
-        console.error("Failed to parse session");
+        console.error("Failed to parse session:", e);
       }
+    } else {
+      console.log("No admin_session cookie found");
     }
 
     fetchActivations();
