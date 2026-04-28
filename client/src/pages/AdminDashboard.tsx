@@ -21,27 +21,29 @@ export default function AdminDashboard() {
   const [userRole, setUserRole] = useState<string>("user");
 
   useEffect(() => {
-    // Check user role from session
-    const sessionCookie = document.cookie
-      .split("; ")
-      .find((row) => row.startsWith("admin_session="));
-    
-    if (sessionCookie) {
+    // Fetch user session from server
+    const fetchSession = async () => {
       try {
-        const cookieValue = sessionCookie.split("=")[1];
-        const decodedValue = decodeURIComponent(cookieValue);
-        const session = JSON.parse(decodedValue);
-        console.log("Session:", session);
-        setUserRole(session.role || "user");
-      } catch (e) {
-        console.error("Failed to parse session:", e);
+        const response = await fetch("/api/admin/me", {
+          credentials: "include",
+        });
+        if (response.ok) {
+          const data = await response.json();
+          console.log("Session data:", data);
+          setUserRole(data.role || "user");
+        } else {
+          console.error("Session check failed");
+          setLocation("/admin/login");
+        }
+      } catch (error) {
+        console.error("Failed to fetch session:", error);
+        setLocation("/admin/login");
       }
-    } else {
-      console.log("No admin_session cookie found");
-    }
+    };
 
+    fetchSession();
     fetchActivations();
-  }, []);
+  }, [setLocation]);
 
   const fetchActivations = async () => {
     try {
@@ -50,220 +52,209 @@ export default function AdminDashboard() {
         credentials: "include",
       });
 
-      if (response.status === 401) {
-        setLocation("/admin/login");
-        return;
-      }
-
       if (response.ok) {
         const data = await response.json();
         setActivations(data);
+      } else if (response.status === 401) {
+        setLocation("/admin/login");
       }
     } catch (error) {
-      toast.error("خطأ في تحميل البيانات");
+      console.error("Failed to fetch activations:", error);
+      toast.error("فشل تحميل الطلبات");
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleApprove = async (activationId: number) => {
+  const handleApprove = async (id: number) => {
     try {
       const response = await fetch("/api/admin/assign-role", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ activationId, status: "active" }),
+        body: JSON.stringify({ activationId: id, action: "approve" }),
       });
 
       if (response.ok) {
         toast.success("تم قبول الطلب");
         fetchActivations();
-        setSelectedActivation(null);
       } else {
-        toast.error("خطأ في قبول الطلب");
+        const data = await response.json();
+        toast.error(data.message || "فشل قبول الطلب");
       }
     } catch (error) {
-      toast.error("خطأ في الاتصال");
+      console.error("Error approving activation:", error);
+      toast.error("حدث خطأ");
     }
   };
 
-  const handleReject = async (activationId: number) => {
+  const handleReject = async (id: number) => {
     try {
       const response = await fetch("/api/admin/assign-role", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({ activationId, status: "failed" }),
+        body: JSON.stringify({ activationId: id, action: "reject" }),
       });
 
       if (response.ok) {
         toast.success("تم رفض الطلب");
         fetchActivations();
-        setSelectedActivation(null);
       } else {
-        toast.error("خطأ في رفض الطلب");
+        const data = await response.json();
+        toast.error(data.message || "فشل رفض الطلب");
       }
     } catch (error) {
-      toast.error("خطأ في الاتصال");
+      console.error("Error rejecting activation:", error);
+      toast.error("حدث خطأ");
     }
   };
 
-  const handleLogout = () => {
-    document.cookie = "admin_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC;";
-    setLocation("/admin/login");
-    toast.success("تم تسجيل الخروج");
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/logout", {
+        method: "POST",
+        credentials: "include",
+      });
+      setLocation("/admin/login");
+      toast.success("تم تسجيل الخروج");
+    } catch (error) {
+      console.error("Error logging out:", error);
+      toast.error("فشل تسجيل الخروج");
+    }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-black to-gray-900 p-4" dir="rtl">
-      {/* Header */}
-      <header className="border-b border-orange-500 bg-black/50 backdrop-blur mb-6 rounded-lg p-4">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-gradient-to-b from-black to-gray-900 p-6" dir="rtl">
+      <div className="max-w-6xl mx-auto">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-white">لوحة التحكم</h1>
-            <p className="text-orange-500 text-sm">إدارة الطلبات والتفعيلات</p>
+            <h1 className="text-4xl font-bold text-white">لوحة التحكم</h1>
+            <p className="text-orange-500 mt-2">إدارة الطلبات والتفعيلات</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex gap-4">
             {userRole === "admin" && (
               <Link href="/admin/settings">
-                <Button
-                  variant="outline"
-                  className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
-                >
+                <Button className="bg-orange-500 hover:bg-orange-600 text-white">
                   الإعدادات
                 </Button>
               </Link>
             )}
             <Button
               onClick={handleLogout}
-              variant="outline"
-              className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+              className="bg-red-600 hover:bg-red-700 text-white"
             >
               تسجيل الخروج
             </Button>
           </div>
         </div>
-      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Content */}
-        <div className="lg:col-span-2">
-          <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
-            <h2 className="text-2xl font-bold text-white mb-6">الطلبات</h2>
-
-            {isLoading ? (
-              <p className="text-gray-400 text-center py-8">جاري التحميل...</p>
-            ) : activations.length === 0 ? (
-              <p className="text-gray-400 text-center py-8">لا توجد طلبات</p>
-            ) : (
-              <div className="space-y-3 max-h-96 overflow-y-auto">
-                {activations.map((activation) => (
-                  <div
-                    key={activation.id}
-                    onClick={() => setSelectedActivation(activation)}
-                    className={`p-4 rounded-lg border cursor-pointer transition ${
-                      selectedActivation?.id === activation.id
-                        ? "border-orange-500 bg-orange-500/10"
-                        : "border-orange-500/30 bg-gray-900/50 hover:border-orange-500/60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-white font-bold">{activation.discordUsername}</p>
-                        <p className="text-gray-400 text-sm">ID: {activation.discordId}</p>
-                        <p className="text-gray-500 text-xs mt-1">
-                          {activation.activationType === "free" ? "تفعيل مجاني" : "مقابلة فورية"}
-                        </p>
-                      </div>
-                      <div className="text-right">
+        {/* Activations Table */}
+        <div className="bg-black/50 border border-orange-500/30 rounded-lg overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-orange-500/30 bg-black/80">
+                  <th className="px-6 py-4 text-right text-orange-500 font-semibold">
+                    اسم المستخدم
+                  </th>
+                  <th className="px-6 py-4 text-right text-orange-500 font-semibold">
+                    Discord ID
+                  </th>
+                  <th className="px-6 py-4 text-right text-orange-500 font-semibold">
+                    نوع التفعيل
+                  </th>
+                  <th className="px-6 py-4 text-right text-orange-500 font-semibold">
+                    الحالة
+                  </th>
+                  <th className="px-6 py-4 text-right text-orange-500 font-semibold">
+                    الإجراءات
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {activations.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-6 py-8 text-center text-gray-400">
+                      {isLoading ? "جاري التحميل..." : "لا توجد طلبات"}
+                    </td>
+                  </tr>
+                ) : (
+                  activations.map((activation) => (
+                    <tr
+                      key={activation.id}
+                      className="border-b border-orange-500/10 hover:bg-orange-500/5 transition"
+                    >
+                      <td className="px-6 py-4 text-white">
+                        {activation.discordUsername}
+                      </td>
+                      <td className="px-6 py-4 text-gray-300 font-mono text-sm">
+                        {activation.discordId}
+                      </td>
+                      <td className="px-6 py-4">
                         <span
-                          className={`inline-block px-3 py-1 rounded text-xs font-bold ${
-                            activation.status === "pending"
-                              ? "bg-yellow-500/20 text-yellow-400"
-                              : activation.status === "active"
+                          className={`px-3 py-1 rounded-full text-sm font-medium ${
+                            activation.activationType === "free"
                               ? "bg-green-500/20 text-green-400"
-                              : "bg-red-500/20 text-red-400"
+                              : "bg-blue-500/20 text-blue-400"
                           }`}
                         >
-                          {activation.status === "pending"
-                            ? "قيد الانتظار"
-                            : activation.status === "active"
-                            ? "تم"
-                            : "مرفوض"}
+                          {activation.activationType === "free"
+                            ? "مجاني"
+                            : "مدفوع"}
                         </span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <span
+                          className={`px-3 py-1 rounded-full text-sm font-medium ${
+                            activation.status === "active"
+                              ? "bg-green-500/20 text-green-400"
+                              : activation.status === "failed"
+                              ? "bg-red-500/20 text-red-400"
+                              : "bg-yellow-500/20 text-yellow-400"
+                          }`}
+                        >
+                          {activation.status === "active"
+                            ? "نشط"
+                            : activation.status === "failed"
+                            ? "فشل"
+                            : "قيد الانتظار"}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex gap-2">
+                          {activation.status === "pending" && (
+                            <>
+                              <Button
+                                onClick={() => handleApprove(activation.id)}
+                                className="bg-green-600 hover:bg-green-700 text-white text-sm"
+                              >
+                                قبول
+                              </Button>
+                              <Button
+                                onClick={() => handleReject(activation.id)}
+                                className="bg-red-600 hover:bg-red-700 text-white text-sm"
+                              >
+                                رفض
+                              </Button>
+                            </>
+                          )}
+                          {activation.status !== "pending" && (
+                            <span className="text-gray-500 text-sm">
+                              {activation.status === "active"
+                                ? "تم القبول"
+                                : "تم الرفض"}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        {/* Sidebar */}
-        <div>
-          {selectedActivation ? (
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur sticky top-4">
-              <h3 className="text-xl font-bold text-white mb-4">تفاصيل الطلب</h3>
-
-              <div className="space-y-4 mb-6">
-                <div>
-                  <p className="text-gray-400 text-sm">اسم المستخدم</p>
-                  <p className="text-white font-bold">{selectedActivation.discordUsername}</p>
-                </div>
-
-                <div>
-                  <p className="text-gray-400 text-sm">Discord ID</p>
-                  <p className="text-white font-bold">{selectedActivation.discordId}</p>
-                </div>
-
-                <div>
-                  <p className="text-gray-400 text-sm">نوع التفعيل</p>
-                  <p className="text-white font-bold">
-                    {selectedActivation.activationType === "free" ? "تفعيل مجاني" : "مقابلة فورية"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-gray-400 text-sm">التاريخ</p>
-                  <p className="text-white font-bold">
-                    {new Date(selectedActivation.createdAt).toLocaleDateString("ar-SA")}
-                  </p>
-                </div>
-              </div>
-
-              {selectedActivation.status === "pending" && (
-                <div className="space-y-3">
-                  <Button
-                    onClick={() => handleApprove(selectedActivation.id)}
-                    className="w-full bg-green-500 hover:bg-green-600 text-white font-bold"
-                  >
-                    ✓ قبول الطلب
-                  </Button>
-                  <Button
-                    onClick={() => handleReject(selectedActivation.id)}
-                    className="w-full bg-red-500 hover:bg-red-600 text-white font-bold"
-                  >
-                    ✕ رفض الطلب
-                  </Button>
-                </div>
-              )}
-
-              {selectedActivation.status !== "pending" && (
-                <div className="p-3 rounded-lg bg-gray-900/50 border border-orange-500/30">
-                  <p className="text-gray-400 text-sm text-center">
-                    {selectedActivation.status === "active"
-                      ? "تم قبول هذا الطلب"
-                      : "تم رفض هذا الطلب"}
-                  </p>
-                </div>
-              )}
-            </div>
-          ) : (
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur sticky top-4">
-              <p className="text-gray-400 text-center">اختر طلباً لعرض التفاصيل</p>
-            </div>
-          )}
         </div>
       </div>
     </div>

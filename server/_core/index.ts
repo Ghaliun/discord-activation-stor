@@ -57,7 +57,23 @@ async function startServer() {
   
   // Admin routes
   app.post("/api/admin/login", adminLoginHandler);
-  app.get("/api/admin/activations", getActivationsHandler);
+  app.get("/api/admin/me", (req, res) => {
+    const adminSession = req.cookies?.admin_session;
+    if (!adminSession) {
+      return res.status(401).json({ authenticated: false });
+    }
+    try {
+      const session = JSON.parse(adminSession);
+      return res.json({ authenticated: true, role: session.role, username: session.username });
+    } catch (error) {
+      return res.status(401).json({ authenticated: false });
+    }
+  });
+  app.post("/api/admin/logout", (req, res) => {
+    res.clearCookie("admin_session", { path: "/", httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
+    return res.json({ success: true });
+  });
+  app.get("/api/admin/activations", checkAdminSession, getActivationsHandler);
   app.post("/api/admin/assign-role", assignRoleHandler);
   
   // Settings routes (admin only)
