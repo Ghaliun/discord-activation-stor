@@ -113,12 +113,15 @@ export async function assignRoleHandler(req: Request, res: Response) {
       return res.status(403).json({ success: false, message: "ليس لديك صلاحيات كافية" });
     }
 
-    const { activationId, status } = req.body;
+    const { activationId, action } = req.body;
     const db = (req as any).db;
 
-    if (!db || !activationId || !status) {
+    if (!db || !activationId || !action) {
       return res.status(400).json({ success: false, message: "بيانات غير صحيحة" });
     }
+
+    // Convert action to status
+    const status = action === "approve" ? "active" : "failed";
 
     // Update activation status
     await db.execute(
