@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { toast } from "sonner";
 
 interface Staff {
@@ -12,6 +13,7 @@ interface Staff {
 }
 
 export default function AdminSettings() {
+  const [, setLocation] = useLocation();
   const [activeTab, setActiveTab] = useState<"password" | "staff">("password");
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -21,12 +23,41 @@ export default function AdminSettings() {
   const [newStaffUsername, setNewStaffUsername] = useState("");
   const [newStaffPassword, setNewStaffPassword] = useState("");
   const [newStaffRole, setNewStaffRole] = useState<"moderator" | "staff">("staff");
+  const [userRole, setUserRole] = useState<string>("user");
+  const [isChecking, setIsChecking] = useState(true);
 
   useEffect(() => {
+    // Check user role from session
+    const sessionCookie = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("admin_session="));
+    
+    if (sessionCookie) {
+      try {
+        const session = JSON.parse(decodeURIComponent(sessionCookie.split("=")[1]));
+        setUserRole(session.role || "user");
+        
+        // Redirect if not admin
+        if (session.role !== "admin") {
+          setLocation("/admin/dashboard");
+          return;
+        }
+      } catch (e) {
+        console.error("Failed to parse session");
+        setLocation("/admin/login");
+        return;
+      }
+    } else {
+      setLocation("/admin/login");
+      return;
+    }
+    
+    setIsChecking(false);
+
     if (activeTab === "staff") {
       fetchStaff();
     }
-  }, [activeTab]);
+  }, [activeTab, setLocation]);
 
   const fetchStaff = async () => {
     try {
@@ -67,13 +98,13 @@ export default function AdminSettings() {
       });
 
       if (response.ok) {
-        toast.success("تم تحديث كلمة المرور بنجاح");
+        toast.success("تم تغيير كلمة المرور بنجاح");
         setOldPassword("");
         setNewPassword("");
         setConfirmPassword("");
       } else {
         const data = await response.json();
-        toast.error(data.message || "خطأ في تحديث كلمة المرور");
+        toast.error(data.message || "خطأ في تغيير كلمة المرور");
       }
     } catch (error) {
       toast.error("خطأ في الاتصال");
@@ -86,7 +117,7 @@ export default function AdminSettings() {
     e.preventDefault();
 
     if (!newStaffUsername || !newStaffPassword) {
-      toast.error("البيانات غير كاملة");
+      toast.error("الرجاء ملء جميع الحقول");
       return;
     }
 
@@ -143,12 +174,47 @@ export default function AdminSettings() {
     }
   };
 
+  if (isChecking) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-black to-gray-900 flex items-center justify-center">
+        <p className="text-white">جاري التحقق...</p>
+      </div>
+    );
+  }
+
+  if (userRole !== "admin") {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-black to-gray-900 flex items-center justify-center p-4" dir="rtl">
+        <div className="text-center">
+          <p className="text-red-500 text-xl font-bold mb-4">ليس لديك صلاحيات للوصول لهذه الصفحة</p>
+          <Button
+            onClick={() => setLocation("/admin/dashboard")}
+            className="bg-orange-500 hover:bg-orange-600 text-white"
+          >
+            العودة للوحة التحكم
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-black to-gray-900 p-4" dir="rtl">
       {/* Header */}
       <header className="border-b border-orange-500 bg-black/50 backdrop-blur mb-6 rounded-lg p-4">
-        <h1 className="text-3xl font-bold text-white">الإعدادات</h1>
-        <p className="text-orange-500 text-sm">إدارة كلمة المرور والموظفين</p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-white">الإعدادات</h1>
+            <p className="text-orange-500 text-sm">إدارة كلمة المرور والموظفين (مدير فقط)</p>
+          </div>
+          <Button
+            onClick={() => setLocation("/admin/dashboard")}
+            variant="outline"
+            className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+          >
+            العودة
+          </Button>
+        </div>
       </header>
 
       {/* Tabs */}
@@ -236,101 +302,94 @@ export default function AdminSettings() {
 
       {/* Staff Tab */}
       {activeTab === "staff" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Add Staff Form */}
-          <div className="lg:col-span-1">
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
-              <h3 className="text-xl font-bold text-white mb-4">إضافة موظف</h3>
-              <form onSubmit={handleAddStaff} className="space-y-4">
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    اسم المستخدم
-                  </label>
-                  <Input
-                    type="text"
-                    placeholder="اسم المستخدم"
-                    value={newStaffUsername}
-                    onChange={(e) => setNewStaffUsername(e.target.value)}
-                    className="bg-gray-900 border-orange-500/30 text-white"
-                    disabled={isLoading}
-                  />
-                </div>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Add Staff */}
+          <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
+            <h3 className="text-xl font-bold text-white mb-4">إضافة موظف جديد</h3>
+            <form onSubmit={handleAddStaff} className="space-y-4">
+              <div>
+                <label className="block text-gray-300 text-sm font-medium mb-2">
+                  اسم المستخدم
+                </label>
+                <Input
+                  type="text"
+                  placeholder="أدخل اسم المستخدم"
+                  value={newStaffUsername}
+                  onChange={(e) => setNewStaffUsername(e.target.value)}
+                  className="bg-gray-900 border-orange-500/30 text-white"
+                  disabled={isLoading}
+                />
+              </div>
 
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    كلمة المرور
-                  </label>
-                  <Input
-                    type="password"
-                    placeholder="كلمة المرور"
-                    value={newStaffPassword}
-                    onChange={(e) => setNewStaffPassword(e.target.value)}
-                    className="bg-gray-900 border-orange-500/30 text-white"
-                    disabled={isLoading}
-                  />
-                </div>
+              <div>
+                <label className="block text-gray-300 text-sm font-medium mb-2">
+                  كلمة المرور
+                </label>
+                <Input
+                  type="password"
+                  placeholder="أدخل كلمة المرور"
+                  value={newStaffPassword}
+                  onChange={(e) => setNewStaffPassword(e.target.value)}
+                  className="bg-gray-900 border-orange-500/30 text-white"
+                  disabled={isLoading}
+                />
+              </div>
 
-                <div>
-                  <label className="block text-gray-300 text-sm font-medium mb-2">
-                    الدور
-                  </label>
-                  <select
-                    value={newStaffRole}
-                    onChange={(e) => setNewStaffRole(e.target.value as "moderator" | "staff")}
-                    className="w-full bg-gray-900 border border-orange-500/30 text-white rounded px-3 py-2"
-                    disabled={isLoading}
-                  >
-                    <option value="staff">موظف (قبول/رفض)</option>
-                    <option value="moderator">مشرف (صلاحيات أكثر)</option>
-                  </select>
-                </div>
-
-                <Button
-                  type="submit"
-                  className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold"
+              <div>
+                <label className="block text-gray-300 text-sm font-medium mb-2">
+                  الصلاحيات
+                </label>
+                <select
+                  value={newStaffRole}
+                  onChange={(e) => setNewStaffRole(e.target.value as "moderator" | "staff")}
+                  className="w-full bg-gray-900 border border-orange-500/30 text-white rounded-lg px-3 py-2"
                   disabled={isLoading}
                 >
-                  {isLoading ? "جاري الإضافة..." : "إضافة موظف"}
-                </Button>
-              </form>
-            </div>
+                  <option value="staff">موظف عادي (قبول/رفض فقط)</option>
+                  <option value="moderator">مشرف (صلاحيات إضافية)</option>
+                </select>
+              </div>
+
+              <Button
+                type="submit"
+                className="w-full bg-green-500 hover:bg-green-600 text-white font-bold"
+                disabled={isLoading}
+              >
+                {isLoading ? "جاري الإضافة..." : "إضافة الموظف"}
+              </Button>
+            </form>
           </div>
 
           {/* Staff List */}
-          <div className="lg:col-span-2">
-            <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
-              <h3 className="text-xl font-bold text-white mb-4">الموظفين</h3>
-              {staff.length === 0 ? (
-                <p className="text-gray-400 text-center py-8">لا توجد موظفين</p>
-              ) : (
-                <div className="space-y-3 max-h-96 overflow-y-auto">
-                  {staff.map((member) => (
-                    <div
-                      key={member.id}
-                      className="p-4 rounded-lg border border-orange-500/30 bg-gray-900/50 flex items-center justify-between"
-                    >
+          <div className="bg-black/50 border border-orange-500/30 rounded-lg p-6 backdrop-blur">
+            <h3 className="text-xl font-bold text-white mb-4">الموظفين</h3>
+            {staff.length === 0 ? (
+              <p className="text-gray-400 text-center py-8">لا توجد موظفين</p>
+            ) : (
+              <div className="space-y-3 max-h-96 overflow-y-auto">
+                {staff.map((member) => (
+                  <div
+                    key={member.id}
+                    className="bg-gray-900/50 border border-orange-500/30 rounded-lg p-4"
+                  >
+                    <div className="flex items-center justify-between">
                       <div>
                         <p className="text-white font-bold">{member.username}</p>
                         <p className="text-gray-400 text-sm">
-                          {member.role === "admin"
-                            ? "مدير"
-                            : member.role === "moderator"
-                            ? "مشرف"
-                            : "موظف"}
+                          {member.role === "staff" ? "موظف عادي" : "مشرف"}
                         </p>
                       </div>
                       <Button
                         onClick={() => handleDeleteStaff(member.id)}
-                        variant="outline"
-                        className="border-red-500 text-red-500 hover:bg-red-500/10"
+                        className="bg-red-500 hover:bg-red-600 text-white text-sm"
                       >
                         حذف
                       </Button>
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
