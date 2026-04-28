@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
+import { Link } from "wouter";
 
 interface Activation {
   id: number;
@@ -81,13 +82,23 @@ export default function AdminDashboard() {
             <h1 className="text-3xl font-bold text-white">لوحة التحكم</h1>
             <p className="text-orange-500 text-sm">إدارة الطلبات والتفعيلات</p>
           </div>
-          <Button
-            onClick={handleLogout}
-            variant="outline"
-            className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
-          >
-            تسجيل الخروج
-          </Button>
+          <div className="flex gap-2">
+            <Link href="/admin/settings">
+              <Button
+                variant="outline"
+                className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+              >
+                الإعدادات
+              </Button>
+            </Link>
+            <Button
+              onClick={handleLogout}
+              variant="outline"
+              className="border-orange-500 text-orange-500 hover:bg-orange-500/10"
+            >
+              تسجيل الخروج
+            </Button>
+          </div>
         </div>
       </header>
 

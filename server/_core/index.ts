@@ -11,6 +11,7 @@ import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
 import { adminLoginHandler, checkAdminSession, getActivationsHandler, assignRoleHandler } from "../admin";
+import { getSettingsHandler, updatePasswordHandler, addStaffHandler, getStaffHandler, deleteStaffHandler } from "../settings";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -58,6 +59,13 @@ async function startServer() {
   app.post("/api/admin/login", adminLoginHandler);
   app.get("/api/admin/activations", getActivationsHandler);
   app.post("/api/admin/assign-role", assignRoleHandler);
+  
+  // Settings routes
+  app.get("/api/admin/settings", getSettingsHandler);
+  app.post("/api/admin/settings/password", updatePasswordHandler);
+  app.post("/api/admin/staff", addStaffHandler);
+  app.get("/api/admin/staff", getStaffHandler);
+  app.delete("/api/admin/staff/:id", deleteStaffHandler);
   
   // tRPC API
   app.use(
